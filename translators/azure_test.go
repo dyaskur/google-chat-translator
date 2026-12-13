@@ -150,15 +150,20 @@ func TestAzureTranslateRejectsLongText(t *testing.T) {
 
 func TestAzureLanguageMapping(t *testing.T) {
 	for in, want := range map[string]string{
-		"zh":    "zh-Hans",
-		"zh-TW": "zh-Hant",
-		"iw":    "he",
-		"jw":    "jv",
-		"tl":    "fil",
-		"no":    "nb",
-		"sr":    "sr-Cyrl",
-		"mn":    "mn-Cyrl",
-		"en":    "en",
+		"zh":       "zh-Hans",
+		"zh-TW":    "zh-Hant",
+		"iw":       "he",
+		"jw":       "jv",
+		"tl":       "fil",
+		"no":       "nb",
+		"sr":       "sr-Cyrl",
+		"mn":       "mn-Cyrl",
+		"hmn":      "mww",
+		"ny":       "nya",
+		"ku":       "kmr",
+		"ckb":      "ku",
+		"mni-Mtei": "mni",
+		"en":       "en",
 	} {
 		if got := azureLanguageCode(in); got != want {
 			t.Errorf("azureLanguageCode(%s): got %s, want %s", in, got, want)
@@ -170,9 +175,14 @@ func TestAzureLanguageMapping(t *testing.T) {
 		"zh-Hans":  "zh",
 		"zh-Hant":  "zh-TW",
 		"nb":       "no",
+		"mww":      "hmn",
+		"nya":      "ny",
+		"kmr":      "ku",
+		"ku":       "ckb",
+		"mni":      "mni-Mtei",
+		"mni-Mtei": "mni-Mtei",
 		"en-US":    "en",
 		"sr-Cyrl":  "sr",
-		"mni-Mtei": "mni-Mtei",
 	} {
 		if got := normalizeAzureDetectedLanguage(in); got != want {
 			t.Errorf("normalizeAzureDetectedLanguage(%s): got %s, want %s", in, got, want)

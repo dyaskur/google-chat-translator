@@ -150,6 +150,16 @@ func azureLanguageCode(code string) string {
 		return "sr-Cyrl"
 	case "mn":
 		return "mn-Cyrl"
+	case "hmn":
+		return "mww"
+	case "ny":
+		return "nya"
+	case "ku":
+		return "kmr"
+	case "ckb":
+		return "ku"
+	case "mni-Mtei":
+		return "mni"
 	}
 	return code
 }
@@ -163,8 +173,16 @@ func normalizeAzureDetectedLanguage(code string) string {
 		return "zh-TW"
 	case "nb":
 		return "no"
-	case "mni-Mtei":
-		return code
+	case "mww":
+		return "hmn"
+	case "nya":
+		return "ny"
+	case "kmr":
+		return "ku"
+	case "ku":
+		return "ckb"
+	case "mni", "mni-Mtei":
+		return "mni-Mtei"
 	}
 	if base, _, found := strings.Cut(code, "-"); found {
 		return base
