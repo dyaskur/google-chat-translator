@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -32,6 +33,12 @@ var (
 
 	googleUsage       = func() int64 { return monthlyUsage("google_translate_chars") }
 	recordGoogleUsage = func(chars int) { addMonthlyUsage("google_translate_chars", chars) }
+
+	now = time.Now
+
+	// MyMemory is skipped until this time after its daily quota runs out.
+	myMemoryPausedUntil   time.Time
+	myMemoryPausedUntilMu sync.Mutex
 )
 
 func TranslateText(targetLanguage string, text string, sourceLanguage string) (string, string, error) {
@@ -42,6 +49,9 @@ func TranslateText(targetLanguage string, text string, sourceLanguage string) (s
 			return result, detectedLanguage, nil
 		}
 		slog.Warn("translator failed, trying next", "error", err)
+		if errors.Is(err, errMyMemoryQuota) {
+			pauseMyMemory()
+		}
 		errs = append(errs, err)
 	}
 	return "", "", errors.Join(errs...)
@@ -65,7 +75,7 @@ func translatorsFor(text string) []translateFunc {
 		fallback = append(fallback, google)
 	}
 
-	if len(text) <= myMemoryMaxBytes {
+	if len(text) <= myMemoryMaxBytes && !myMemoryPaused() {
 		primary = append(primary, myMemory)
 	}
 
@@ -121,4 +131,18 @@ func addMonthlyUsage(prefix string, chars int) {
 	if _, err := utils.IncrementCounter(monthlyUsageKey(prefix), int64(chars), 40*24*time.Hour); err != nil {
 		slog.Warn("failed to record translator usage", "prefix", prefix, "error", err)
 	}
+}
+
+// pauseMyMemory skips MyMemory until the next UTC midnight, when its daily
+// quota resets.
+func pauseMyMemory() {
+	myMemoryPausedUntilMu.Lock()
+	defer myMemoryPausedUntilMu.Unlock()
+	myMemoryPausedUntil = now().UTC().Truncate(24 * time.Hour).Add(24 * time.Hour)
+}
+
+func myMemoryPaused() bool {
+	myMemoryPausedUntilMu.Lock()
+	defer myMemoryPausedUntilMu.Unlock()
+	return now().Before(myMemoryPausedUntil)
 }
