@@ -14,6 +14,11 @@ import (
 
 type translateFunc func(targetLanguage string, text string, sourceLanguage string) (string, string, error)
 
+type namedTranslator struct {
+	name      string
+	translate translateFunc
+}
+
 // Azure Translator is used first until this many characters are sent in a month
 // (the first 2M are free on F0), then Google Translate (the first 500k are free),
 // then MyMemory takes over to keep costs down.
@@ -43,12 +48,13 @@ var (
 
 func TranslateText(targetLanguage string, text string, sourceLanguage string) (string, string, error) {
 	var errs []error
-	for _, translate := range translatorsFor(text) {
-		result, detectedLanguage, err := translate(targetLanguage, text, sourceLanguage)
+	for _, t := range translatorsFor(text) {
+		result, detectedLanguage, err := t.translate(targetLanguage, text, sourceLanguage)
 		if err == nil {
+			slog.Info("translated text", "translator", t.name, "source", detectedLanguage, "target", targetLanguage)
 			return result, detectedLanguage, nil
 		}
-		slog.Warn("translator failed, trying next", "error", err)
+		slog.Warn("translator failed, trying next", "translator", t.name, "error", err)
 		if errors.Is(err, errMyMemoryQuota) {
 			pauseMyMemory()
 		}
@@ -58,25 +64,27 @@ func TranslateText(targetLanguage string, text string, sourceLanguage string) (s
 }
 
 // translatorsFor returns the translators to try in order for text.
-func translatorsFor(text string) []translateFunc {
-	var primary, fallback []translateFunc
+func translatorsFor(text string) []namedTranslator {
+	var primary, fallback []namedTranslator
 
 	if azureConfigured() && utf8.RuneCountInString(text) <= azureMaxChars {
+		t := namedTranslator{name: "azure", translate: azure}
 		if azureUsage() < azureMonthlyCharLimit() {
-			primary = append(primary, azure)
+			primary = append(primary, t)
 		} else {
-			fallback = append(fallback, azure)
+			fallback = append(fallback, t)
 		}
 	}
 
+	g := namedTranslator{name: "google", translate: google}
 	if googleUsage() < googleMonthlyCharLimit() {
-		primary = append(primary, google)
+		primary = append(primary, g)
 	} else {
-		fallback = append(fallback, google)
+		fallback = append(fallback, g)
 	}
 
 	if len(text) <= myMemoryMaxBytes && !myMemoryPaused() {
-		primary = append(primary, myMemory)
+		primary = append(primary, namedTranslator{name: "mymemory", translate: myMemory})
 	}
 
 	return append(primary, fallback...)
