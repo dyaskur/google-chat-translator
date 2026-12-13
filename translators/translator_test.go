@@ -6,12 +6,25 @@ import (
 	"testing"
 )
 
-func stubTranslators(t *testing.T, usage int64) *[]string {
+func stubTranslators(t *testing.T, googleUsed int64) *[]string {
 	t.Helper()
-	originalGoogle, originalMyMemory, originalUsage := google, myMemory, googleUsage
-	t.Cleanup(func() { google, myMemory, googleUsage = originalGoogle, originalMyMemory, originalUsage })
+	return stubAllTranslators(t, false, 0, googleUsed)
+}
+
+func stubAllTranslators(t *testing.T, hasAzure bool, azureUsed, googleUsed int64) *[]string {
+	t.Helper()
+	originalAzure, originalGoogle, originalMyMemory := azure, google, myMemory
+	originalAzureConfigured, originalAzureUsage, originalGoogleUsage := azureConfigured, azureUsage, googleUsage
+	t.Cleanup(func() {
+		azure, google, myMemory = originalAzure, originalGoogle, originalMyMemory
+		azureConfigured, azureUsage, googleUsage = originalAzureConfigured, originalAzureUsage, originalGoogleUsage
+	})
 
 	var calls []string
+	azure = func(string, string, string) (string, string, error) {
+		calls = append(calls, "azure")
+		return "from azure", "id", nil
+	}
 	google = func(string, string, string) (string, string, error) {
 		calls = append(calls, "google")
 		return "from google", "id", nil
@@ -20,7 +33,9 @@ func stubTranslators(t *testing.T, usage int64) *[]string {
 		calls = append(calls, "mymemory")
 		return "from mymemory", "id", nil
 	}
-	googleUsage = func() int64 { return usage }
+	azureConfigured = func() bool { return hasAzure }
+	azureUsage = func() int64 { return azureUsed }
+	googleUsage = func() int64 { return googleUsed }
 	return &calls
 }
 
@@ -94,5 +109,100 @@ func TestGoogleMonthlyCharLimitFromEnv(t *testing.T) {
 	t.Setenv("GOOGLE_MONTHLY_CHAR_LIMIT", "")
 	if limit := googleMonthlyCharLimit(); limit != defaultGoogleMonthlyCharLimit {
 		t.Errorf("limit: %d", limit)
+	}
+}
+
+func TestAzureMonthlyCharLimitFromEnv(t *testing.T) {
+	t.Setenv("AZURE_MONTHLY_CHAR_LIMIT", "5678")
+	if limit := azureMonthlyCharLimit(); limit != 5678 {
+		t.Errorf("limit: %d", limit)
+	}
+	t.Setenv("AZURE_MONTHLY_CHAR_LIMIT", "")
+	if limit := azureMonthlyCharLimit(); limit != defaultAzureMonthlyCharLimit {
+		t.Errorf("limit: %d", limit)
+	}
+}
+
+func TestTranslateTextUsesAzureFirstWhenConfigured(t *testing.T) {
+	calls := stubAllTranslators(t, true, 1000, 1000)
+
+	result, _, err := TranslateText("en", "halo", "")
+	if err != nil || result != "from azure" {
+		t.Fatalf("got %q, %v", result, err)
+	}
+	if strings.Join(*calls, ",") != "azure" {
+		t.Errorf("calls: %v", *calls)
+	}
+}
+
+func TestTranslateTextFallsBackFromAzureToGoogle(t *testing.T) {
+	calls := stubAllTranslators(t, true, 1000, 1000)
+	azure = func(string, string, string) (string, string, error) {
+		*calls = append(*calls, "azure")
+		return "", "", errors.New("azure error")
+	}
+
+	result, _, err := TranslateText("en", "halo", "")
+	if err != nil || result != "from google" {
+		t.Fatalf("got %q, %v", result, err)
+	}
+	if strings.Join(*calls, ",") != "azure,google" {
+		t.Errorf("calls: %v", *calls)
+	}
+}
+
+func TestTranslateTextUsesGoogleWhenAzureOverMonthlyLimit(t *testing.T) {
+	calls := stubAllTranslators(t, true, defaultAzureMonthlyCharLimit, 1000)
+
+	result, _, err := TranslateText("en", "halo", "")
+	if err != nil || result != "from google" {
+		t.Fatalf("got %q, %v", result, err)
+	}
+	if strings.Join(*calls, ",") != "google" {
+		t.Errorf("calls: %v", *calls)
+	}
+}
+
+func TestTranslateTextUsesMyMemoryWhenBothAzureAndGoogleOverLimit(t *testing.T) {
+	calls := stubAllTranslators(t, true, defaultAzureMonthlyCharLimit, defaultGoogleMonthlyCharLimit)
+
+	result, _, err := TranslateText("en", "halo", "")
+	if err != nil || result != "from mymemory" {
+		t.Fatalf("got %q, %v", result, err)
+	}
+	if strings.Join(*calls, ",") != "mymemory" {
+		t.Errorf("calls: %v", *calls)
+	}
+}
+
+func TestTranslateTextFallsBackThroughFullChain(t *testing.T) {
+	calls := stubAllTranslators(t, true, defaultAzureMonthlyCharLimit, defaultGoogleMonthlyCharLimit)
+	myMemory = func(string, string, string) (string, string, error) {
+		*calls = append(*calls, "mymemory")
+		return "", "", errors.New("mymemory error")
+	}
+	azure = func(string, string, string) (string, string, error) {
+		*calls = append(*calls, "azure")
+		return "", "", errors.New("azure error")
+	}
+
+	result, _, err := TranslateText("en", "halo", "")
+	if err != nil || result != "from google" {
+		t.Fatalf("got %q, %v", result, err)
+	}
+	if strings.Join(*calls, ",") != "mymemory,azure,google" {
+		t.Errorf("calls: %v", *calls)
+	}
+}
+
+func TestTranslateTextSkipsAzureForTextOverAzureMaxChars(t *testing.T) {
+	calls := stubAllTranslators(t, true, 0, 0)
+
+	result, _, err := TranslateText("en", strings.Repeat("a", azureMaxChars+1), "")
+	if err != nil || result != "from google" {
+		t.Fatalf("got %q, %v", result, err)
+	}
+	if strings.Join(*calls, ",") != "google" {
+		t.Errorf("calls: %v", *calls)
 	}
 }
