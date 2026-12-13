@@ -160,6 +160,8 @@ func azureLanguageCode(code string) string {
 		return "ku"
 	case "mni-Mtei":
 		return "mni"
+	case "lg":
+		return "lug"
 	}
 	return code
 }
@@ -183,6 +185,8 @@ func normalizeAzureDetectedLanguage(code string) string {
 		return "ckb"
 	case "mni", "mni-Mtei":
 		return "mni-Mtei"
+	case "lug":
+		return "lg"
 	}
 	if base, _, found := strings.Cut(code, "-"); found {
 		return base

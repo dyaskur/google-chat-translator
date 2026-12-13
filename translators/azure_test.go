@@ -163,6 +163,7 @@ func TestAzureLanguageMapping(t *testing.T) {
 		"ku":       "kmr",
 		"ckb":      "ku",
 		"mni-Mtei": "mni",
+		"lg":       "lug",
 		"en":       "en",
 	} {
 		if got := azureLanguageCode(in); got != want {
@@ -181,6 +182,7 @@ func TestAzureLanguageMapping(t *testing.T) {
 		"ku":       "ckb",
 		"mni":      "mni-Mtei",
 		"mni-Mtei": "mni-Mtei",
+		"lug":      "lg",
 		"en-US":    "en",
 		"sr-Cyrl":  "sr",
 	} {
